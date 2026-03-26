@@ -107,6 +107,9 @@ export const accessApi = {
       input,
     ),
 
+  claimBootstrap: (inviteId: string) =>
+    api.post<{ bootstrapAccepted: true; userId: string }>(`/bootstrap-claim`, { inviteId }),
+
   listJoinRequests: (companyId: string, status: "pending_approval" | "approved" | "rejected" = "pending_approval") =>
     api.get<JoinRequest[]>(`/companies/${companyId}/join-requests?status=${status}`),
 

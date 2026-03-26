@@ -29,6 +29,7 @@ export function healthRoutes(
 
     let bootstrapStatus: "ready" | "bootstrap_pending" = "ready";
     let bootstrapInviteActive = false;
+    let bootstrapInviteId: string | null = null;
     if (opts.deploymentMode === "authenticated") {
       const roleCount = await db
         .select({ count: count() })
@@ -39,8 +40,8 @@ export function healthRoutes(
 
       if (bootstrapStatus === "bootstrap_pending") {
         const now = new Date();
-        const inviteCount = await db
-          .select({ count: count() })
+        const activeBootstrapInvite = await db
+          .select({ id: invites.id })
           .from(invites)
           .where(
             and(
@@ -50,8 +51,9 @@ export function healthRoutes(
               gt(invites.expiresAt, now),
             ),
           )
-          .then((rows) => Number(rows[0]?.count ?? 0));
-        bootstrapInviteActive = inviteCount > 0;
+          .then((rows) => rows[0] ?? null);
+        bootstrapInviteActive = activeBootstrapInvite !== null;
+        bootstrapInviteId = activeBootstrapInvite?.id ?? null;
       }
     }
 
@@ -63,6 +65,7 @@ export function healthRoutes(
       authReady: opts.authReady,
       bootstrapStatus,
       bootstrapInviteActive,
+      ...(bootstrapInviteId ? { bootstrapInviteId } : {}),
       features: {
         companyDeletionEnabled: opts.companyDeletionEnabled,
       },

@@ -71,7 +71,9 @@ export function createBetterAuthInstance(db: Db, config: Config, trustedOrigins?
   const effectiveTrustedOrigins = trustedOrigins ?? deriveAuthTrustedOrigins(config);
 
   const publicUrl = process.env.PAPERCLIP_PUBLIC_URL ?? baseUrl;
-  const isHttpOnly = publicUrl ? publicUrl.startsWith("http://") : false;
+  // When no public URL is configured, assume non-HTTPS (local/dev).
+  // Only enforce secure cookies when an explicit HTTPS URL is set.
+  const isHttpOnly = publicUrl ? publicUrl.startsWith("http://") : true;
 
   const authConfig = {
     baseURL: baseUrl,

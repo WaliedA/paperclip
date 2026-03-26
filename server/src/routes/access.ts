@@ -1594,6 +1594,50 @@ export function accessRoutes(
     throw conflict("Board claim challenge is no longer available");
   });
 
+  /**
+   * Allow a signed-in user to claim the bootstrap CEO invite by invite ID
+   * (without the raw token). Only works when no instance_admin exists yet.
+   */
+  router.post("/bootstrap-claim", async (req, res) => {
+    if (opts.deploymentMode !== "authenticated") {
+      throw badRequest("Bootstrap claim is only for authenticated mode");
+    }
+    if (
+      req.actor.type !== "board" ||
+      !req.actor.userId
+    ) {
+      throw unauthorized("Sign in before claiming bootstrap");
+    }
+    const inviteId = req.body?.inviteId as string | undefined;
+    if (!inviteId) throw badRequest("inviteId is required");
+
+    const invite = await db
+      .select()
+      .from(invites)
+      .where(eq(invites.id, inviteId))
+      .then((rows) => rows[0] ?? null);
+    if (
+      !invite ||
+      invite.inviteType !== "bootstrap_ceo" ||
+      invite.acceptedAt ||
+      invite.revokedAt ||
+      new Date(invite.expiresAt) < new Date()
+    ) {
+      throw notFound("Bootstrap invite not found or expired");
+    }
+
+    const existingAdmin = await access.isInstanceAdmin(req.actor.userId);
+    if (!existingAdmin) {
+      await access.promoteInstanceAdmin(req.actor.userId);
+    }
+    await db
+      .update(invites)
+      .set({ acceptedAt: new Date(), updatedAt: new Date() })
+      .where(eq(invites.id, invite.id));
+
+    res.status(200).json({ bootstrapAccepted: true, userId: req.actor.userId });
+  });
+
   async function assertCompanyPermission(
     req: Request,
     companyId: string,

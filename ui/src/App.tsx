@@ -1,9 +1,10 @@
 import { useEffect, useRef } from "react";
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "@/lib/router";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Layout } from "./components/Layout";
 import { OnboardingWizard } from "./components/OnboardingWizard";
+import { accessApi } from "./api/access";
 import { authApi } from "./api/auth";
 import { healthApi } from "./api/health";
 import { Dashboard } from "./pages/Dashboard";
@@ -41,7 +42,52 @@ import { useCompany } from "./context/CompanyContext";
 import { useDialog } from "./context/DialogContext";
 import { loadLastInboxTab } from "./lib/inbox";
 
-function BootstrapPendingPage({ hasActiveInvite = false }: { hasActiveInvite?: boolean }) {
+function BootstrapPendingPage({
+  hasActiveInvite = false,
+  bootstrapInviteId,
+  isSignedIn,
+}: {
+  hasActiveInvite?: boolean;
+  bootstrapInviteId?: string;
+  isSignedIn?: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const claimMutation = useMutation({
+    mutationFn: () => accessApi.claimBootstrap(bootstrapInviteId!),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: queryKeys.health });
+    },
+  });
+
+  // Auto-claim when signed in and invite ID is available
+  const attempted = useRef(false);
+  useEffect(() => {
+    if (isSignedIn && bootstrapInviteId && !attempted.current) {
+      attempted.current = true;
+      claimMutation.mutate();
+    }
+  }, [isSignedIn, bootstrapInviteId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (claimMutation.isPending) {
+    return <div className="mx-auto max-w-xl py-10 text-sm text-muted-foreground">Completing bootstrap setup...</div>;
+  }
+
+  if (claimMutation.isError) {
+    return (
+      <div className="mx-auto max-w-xl py-10">
+        <div className="rounded-lg border border-border bg-card p-6">
+          <h1 className="text-xl font-semibold">Bootstrap failed</h1>
+          <p className="mt-2 text-sm text-destructive">
+            {claimMutation.error instanceof Error ? claimMutation.error.message : "Failed to complete bootstrap"}
+          </p>
+          <pre className="mt-4 overflow-x-auto rounded-md border border-border bg-muted/30 p-3 text-xs">
+{`pnpm paperclipai auth bootstrap-ceo`}
+          </pre>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="mx-auto max-w-xl py-10">
       <div className="rounded-lg border border-border bg-card p-6">
@@ -97,7 +143,32 @@ function CloudAccessGate() {
   }
 
   if (isAuthenticatedMode && healthQuery.data?.bootstrapStatus === "bootstrap_pending") {
-    return <BootstrapPendingPage hasActiveInvite={healthQuery.data.bootstrapInviteActive} />;
+    const inviteId = healthQuery.data.bootstrapInviteId;
+    const isSignedIn = !!sessionQuery.data;
+
+    // Signed-in user: auto-claim the bootstrap invite
+    if (isSignedIn && inviteId) {
+      return (
+        <BootstrapPendingPage
+          hasActiveInvite={healthQuery.data.bootstrapInviteActive}
+          bootstrapInviteId={inviteId}
+          isSignedIn
+        />
+      );
+    }
+
+    // Not signed in but invite exists: redirect to auth so they can sign in/up first
+    if (!isSignedIn && inviteId) {
+      const next = encodeURIComponent(`${location.pathname}${location.search}`);
+      return <Navigate to={`/auth?next=${next}`} replace />;
+    }
+
+    // No invite available: show CLI instructions
+    return (
+      <BootstrapPendingPage
+        hasActiveInvite={healthQuery.data.bootstrapInviteActive}
+      />
+    );
   }
 
   if (isAuthenticatedMode && !sessionQuery.data) {
