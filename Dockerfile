@@ -61,7 +61,6 @@ ENV NODE_ENV=production \
 COPY --chown=node:node docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod +x /app/docker-entrypoint.sh
 
-VOLUME ["/paperclip"]
 EXPOSE 3100
 
 USER node
