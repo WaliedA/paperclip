@@ -82,6 +82,17 @@ export async function createApp(
     },
   }));
   app.use(httpLogger);
+  // Mount health endpoint before hostname/auth guards so Railway's healthcheck
+  // can reach it without authentication or an allowed-hostname entry.
+  app.use(
+    "/api/health",
+    healthRoutes(db, {
+      deploymentMode: opts.deploymentMode,
+      deploymentExposure: opts.deploymentExposure,
+      authReady: opts.authReady,
+      companyDeletionEnabled: opts.companyDeletionEnabled,
+    }),
+  );
   const privateHostnameGateEnabled =
     opts.deploymentMode === "authenticated" && opts.deploymentExposure === "private";
   const privateHostnameAllowSet = resolvePrivateHostnameAllowSet({
